@@ -56,9 +56,9 @@ class SimpleFanLightAccessory extends BaseAccessory {
       .setProps({
         minValue: 0,
         maxValue: 100,
-        minStep: Math.max(100 / this.maxSpeed),
+        minStep: 1,
       })
-      .updateValue(this.convertRotationSpeedFromTuyaToHomeKit(dps[this.dpRotationSpeed]))
+      .updateValue(this.convertRotationSpeedFromTuyaToHomeKit(Number(dps[this.dpRotationSpeed])))
       .on('get', this.getSpeed.bind(this))
       .on('set', this.setSpeed.bind(this))
 
@@ -76,10 +76,10 @@ class SimpleFanLightAccessory extends BaseAccessory {
           .getCharacteristic(Characteristic.Brightness)
           .setProps({
             minValue: 0,
-            maxValue: 1000,
-            minStep: 100,
+            maxValue: 100,
+            minStep: 1,
           })
-          .updateValue(this.convertBrightnessFromTuyaToHomeKit(dps[this.dpBrightness]))
+          .updateValue(this._getBrightness(dps[this.dpBrightness]))
           .on('get', this.getBrightness.bind(this))
           .on('set', this.setBrightness.bind(this))
       }
@@ -95,7 +95,7 @@ class SimpleFanLightAccessory extends BaseAccessory {
           changes[this.dpRotationSpeed]
       )
         characteristicRotationSpeed.updateValue(
-          this.convertRotationSpeedFromTuyaToHomeKit(changes[this.dpRotationSpeed]),
+          this.convertRotationSpeedFromTuyaToHomeKit(Number(changes[this.dpRotationSpeed])),
         )
 
       if (
@@ -108,9 +108,9 @@ class SimpleFanLightAccessory extends BaseAccessory {
       if (
         changes.hasOwnProperty(this.dpBrightness) &&
         characteristicBrightness &&
-        characteristicBrightness.value !== changes[this.dpBrightness]
+        characteristicBrightness.value !== this._getBrightness(changes[this.dpBrightness])
       )
-        characteristicBrightness.updateValue(changes[this.dpBrightness])
+        characteristicBrightness.updateValue(this._getBrightness(changes[this.dpBrightness]))
 
       this.log.debug('SimpleFanLight changed: ' + JSON.stringify(state))
     })
@@ -160,10 +160,19 @@ class SimpleFanLightAccessory extends BaseAccessory {
     }
   }
 
+  convertRotationSpeedFromHomeKitToTuya(value: number): number {
+    if (value <= 0) return 0
+    return Math.max(1, Math.min(this.maxSpeed, Math.round((value * this.maxSpeed) / 100)))
+  }
+
+  convertRotationSpeedFromTuyaToHomeKit(value: number | string): number {
+    return Math.max(0, Math.min(100, Math.round((Number(value) * 100) / this.maxSpeed)))
+  }
+
   getSpeed(callback: HomebridgeCallback): void {
     this.getState(this.dpRotationSpeed, (err: Error | null, _dp: DPSValue) => {
       if (err) return callback(err)
-      callback(null, this.convertRotationSpeedFromTuyaToHomeKit(this.device.state[this.dpRotationSpeed]))
+      callback(null, this.convertRotationSpeedFromTuyaToHomeKit(Number(this.device.state[this.dpRotationSpeed])))
     })
   }
 
@@ -181,18 +190,18 @@ class SimpleFanLightAccessory extends BaseAccessory {
         )
       }
     } else {
-      this.fanCurrentSpeed = this.convertRotationSpeedFromHomeKitToTuya(value) as number
+      this.fanCurrentSpeed = this.convertRotationSpeedFromHomeKitToTuya(Number(value)) as number
       if (this.useStrings) {
         return this.setMultiStateLegacy(
           {
             [this.dpFanOn]: true,
-            [this.dpRotationSpeed]: (this.convertRotationSpeedFromHomeKitToTuya(value) as number).toString(),
+            [this.dpRotationSpeed]: (this.convertRotationSpeedFromHomeKitToTuya(Number(value)) as number).toString(),
           },
           callback,
         )
       } else {
         return this.setMultiStateLegacy(
-          { [this.dpFanOn]: true, [this.dpRotationSpeed]: this.convertRotationSpeedFromHomeKitToTuya(value) },
+          { [this.dpFanOn]: true, [this.dpRotationSpeed]: this.convertRotationSpeedFromHomeKitToTuya(Number(value)) },
           callback,
         )
       }
@@ -221,12 +230,33 @@ class SimpleFanLightAccessory extends BaseAccessory {
     })
   }
 
-  _getBrightness(dp: DPSValue): DPSValue {
-    return dp
+  _getBrightness(dp: DPSValue): number {
+    return this.convertBrightnessFromTuyaToHomeKit(Number(dp))
+  }
+
+  // Preserve the historical FanLight device range unless explicitly configured.
+  private getBrightnessRange(): { min: number; max: number } {
+    const min = Number(this.device.context.minBrightness ?? 1)
+    const max = Number(this.device.context.scaleBrightness ?? 1000)
+    return Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max > min
+      ? { min, max }
+      : { min: 1, max: 1000 }
+  }
+
+  convertBrightnessFromTuyaToHomeKit(value: number | string): number {
+    const { min, max } = this.getBrightnessRange()
+    if (!Number.isFinite(Number(value)) || Number(value) <= 0) return 0
+    return Math.max(1, Math.min(100, Math.round(1 + (99 * (Number(value) - min)) / (max - min))))
+  }
+
+  convertBrightnessFromHomeKitToTuya(value: number): number {
+    const { min, max } = this.getBrightnessRange()
+    return Math.round(min + ((Math.max(1, Math.min(100, value)) - 1) * (max - min)) / 99)
   }
 
   setBrightness(value: DPSValue, callback: HomebridgeCallback): void {
-    return this.setState(this.dpBrightness, value, callback)
+    if (Number(value) <= 0) return this.setState(this.dpLightOn, false, callback)
+    return this.setState(this.dpBrightness, this.convertBrightnessFromHomeKitToTuya(Number(value)), callback)
   }
 }
 
