@@ -76,8 +76,8 @@ class SimpleFanLightAccessory extends BaseAccessory {
           .getCharacteristic(Characteristic.Brightness)
           .setProps({
             minValue: 0,
-            maxValue: 1000,
-            minStep: 100,
+            maxValue: 100,
+            minStep: 1,
           })
           .updateValue(this.convertBrightnessFromTuyaToHomeKit(dps[this.dpBrightness]))
           .on('get', this.getBrightness.bind(this))
@@ -108,9 +108,9 @@ class SimpleFanLightAccessory extends BaseAccessory {
       if (
         changes.hasOwnProperty(this.dpBrightness) &&
         characteristicBrightness &&
-        characteristicBrightness.value !== changes[this.dpBrightness]
+        this.convertBrightnessFromHomeKitToTuya(characteristicBrightness.value as number) !== changes[this.dpBrightness]
       )
-        characteristicBrightness.updateValue(changes[this.dpBrightness])
+        characteristicBrightness.updateValue(this.convertBrightnessFromTuyaToHomeKit(changes[this.dpBrightness]))
 
       this.log.debug('SimpleFanLight changed: ' + JSON.stringify(state))
     })
@@ -222,11 +222,11 @@ class SimpleFanLightAccessory extends BaseAccessory {
   }
 
   _getBrightness(dp: DPSValue): DPSValue {
-    return dp
+    return this.convertBrightnessFromTuyaToHomeKit(dp)
   }
 
   setBrightness(value: DPSValue, callback: HomebridgeCallback): void {
-    return this.setState(this.dpBrightness, value, callback)
+    return this.setState(this.dpBrightness, this.convertBrightnessFromHomeKitToTuya(value), callback)
   }
 }
 
