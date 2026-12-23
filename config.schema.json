@@ -849,6 +849,12 @@
                 "functionBody": "return model.devices && model.devices[arrayIndices] && ['SimpleBlinds'].includes(model.devices[arrayIndices].type);"
               }
             },
+            "ignoreStopWhileMoving": {
+              "type": "boolean",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && ['SimpleBlinds'].includes(model.devices[arrayIndices].type);"
+              }
+            },
             "dpLight": {
               "type": "integer",
               "placeholder": 1,

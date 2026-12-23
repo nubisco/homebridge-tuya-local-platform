@@ -133,6 +133,85 @@ describe('SimpleBlindsAccessory', () => {
     })
   })
 
+  describe('ignoreStopWhileMoving', () => {
+    it('honours a reported stop by default', () => {
+      const { report, current } = createBlinds()
+
+      report('close')
+      vi.advanceTimersByTime(5_000)
+      report('stop')
+
+      expect(current()).toBe(75)
+    })
+
+    it('ignores a stop reported while the blinds should still be moving', () => {
+      const { report, current, positionState } = createBlinds({ ignoreStopWhileMoving: true })
+
+      report('close')
+      vi.advanceTimersByTime(5_000)
+      report('stop') // device resets to "stop" while the motor keeps running
+      expect(positionState()).toBe(PositionState.DECREASING)
+
+      vi.advanceTimersByTime(15_000)
+      expect(current()).toBe(0)
+      expect(positionState()).toBe(PositionState.STOPPED)
+    })
+
+    it('honours a reported stop once the blinds are stopped', () => {
+      const { blinds, report, current } = createBlinds({ ignoreStopWhileMoving: true })
+
+      report('stop')
+
+      expect(blinds.assumedState).toBe('stopped')
+      expect(current()).toBe(100)
+    })
+
+    it('stops at a partial target even after the device reported an early stop', () => {
+      const { blinds, device, report, current, target, positionState } = createBlinds({
+        ignoreStopWhileMoving: true,
+      })
+      const callback = vi.fn()
+
+      blinds.setTargetPosition(52, callback)
+      expect(device.update).toHaveBeenLastCalledWith({ '1': 'close' })
+      report('close')
+      vi.advanceTimersByTime(5_000)
+      report('stop') // ignored: the motor is still running
+
+      vi.advanceTimersByTime(4_600) // 48% of a 20 s travel
+      expect(device.update).toHaveBeenLastCalledWith({ '1': 'stop' })
+      expect(current()).toBe(52)
+      expect(target()).toBe(52)
+      expect(positionState()).toBe(PositionState.STOPPED)
+      expect(blinds.assumedPosition).toBe(52)
+    })
+  })
+
+  describe('stopping at a partial target', () => {
+    it('sends stop even when the cached state is already "stop"', () => {
+      const { blinds, device, current } = createBlinds()
+
+      blinds.setTargetPosition(50, vi.fn())
+      vi.advanceTimersByTime(10_000)
+
+      expect(device.state['1']).toBe('stop')
+      expect(device.update).toHaveBeenLastCalledWith({ '1': 'stop' })
+      expect(current()).toBe(50)
+    })
+
+    it('does not send stop when disconnected', () => {
+      const { blinds, device, current } = createBlinds()
+
+      blinds.setTargetPosition(50, vi.fn())
+      device.connected = false
+      device.update.mockClear()
+      vi.advanceTimersByTime(10_000)
+
+      expect(device.update).not.toHaveBeenCalled()
+      expect(current()).toBe(50)
+    })
+  })
+
   describe('timeToTighten', () => {
     it('ignores timeToTighten when it is not less than timeToOpen', () => {
       const { blinds, log } = createBlinds({ timeToOpen: 20, timeToTighten: 20 })

@@ -27,6 +27,7 @@ class SimpleBlindsAccessory extends BaseAccessory {
   assumedState!: string
   changeTime!: number | false
   targetPosition!: number | false
+  ignoreStopWhileMoving!: boolean
   changeTimeout?: ReturnType<typeof setTimeout>
 
   constructor(...props: any[]) {
@@ -87,6 +88,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
       this.cmdOpen = _cmdClose
       this.cmdClose = _cmdOpen
     }
+
+    this.ignoreStopWhileMoving = !!this.device.context.ignoreStopWhileMoving
 
     this.duration = parseInt(this.device.context.timeToOpen) || 45
     let endingDuration = parseInt(this.device.context.timeToTighten) || 0
@@ -175,6 +178,13 @@ class SimpleBlindsAccessory extends BaseAccessory {
             break
 
           case this.cmdStop: {
+            if (this.ignoreStopWhileMoving && this.assumedState !== BLINDS_STOPPED) {
+              // Some devices report "stop" a few seconds after every command while the motor
+              // is still running; the movement timers end the move instead.
+              this.log.debug('[TuyaAccessory] Blinds ignoring reported stop while moving')
+              break
+            }
+
             if (this.changeTimeout) clearTimeout(this.changeTimeout)
 
             this.log.debug(
@@ -302,9 +312,23 @@ class SimpleBlindsAccessory extends BaseAccessory {
       )
       this.changeTimeout = setTimeout(() => {
         this.log.debug('[TuyaAccessory] Blinds asked to stop')
-        this.setState(this.dpAction, this.cmdStop)
+        this._markStopped(numValue)
+        // Not setState(): it skips values equal to the cached state, and a device that already
+        // reported "stop" while still moving would never receive the command.
+        if (this.device.connected) this.device.update({ [this.dpAction]: this.cmdStop })
       }, duration)
     }
+  }
+
+  _markStopped(position: number): void {
+    const { Service, Characteristic } = this.hap
+    const service = this.accessory.getService(Service.WindowCovering)
+    this.assumedPosition = position
+    this.assumedState = BLINDS_STOPPED
+    this.changeTime = this.targetPosition = false
+    service.getCharacteristic(Characteristic.CurrentPosition).updateValue(position)
+    service.getCharacteristic(Characteristic.TargetPosition).updateValue(position)
+    service.getCharacteristic(Characteristic.PositionState).updateValue(Characteristic.PositionState.STOPPED)
   }
 
   getPositionState(callback: HomebridgeCallback): void {
