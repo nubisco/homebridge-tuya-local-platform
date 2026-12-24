@@ -166,7 +166,10 @@ class SimpleFanLightAccessory extends BaseAccessory {
   }
 
   convertRotationSpeedFromTuyaToHomeKit(value: number | string): number {
-    return Math.max(0, Math.min(100, Math.round((Number(value) * 100) / this.maxSpeed)))
+    // A device that has not reported its speed yet gives undefined, which must read as 0, not NaN.
+    const speed = Number(value)
+    if (!Number.isFinite(speed)) return 0
+    return Math.max(0, Math.min(100, Math.round((speed * 100) / this.maxSpeed)))
   }
 
   getSpeed(callback: HomebridgeCallback): void {
@@ -238,9 +241,7 @@ class SimpleFanLightAccessory extends BaseAccessory {
   private getBrightnessRange(): { min: number; max: number } {
     const min = Number(this.device.context.minBrightness ?? 1)
     const max = Number(this.device.context.scaleBrightness ?? 1000)
-    return Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max > min
-      ? { min, max }
-      : { min: 1, max: 1000 }
+    return Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max > min ? { min, max } : { min: 1, max: 1000 }
   }
 
   convertBrightnessFromTuyaToHomeKit(value: number | string): number {

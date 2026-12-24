@@ -559,6 +559,8 @@ There are two kinds of regulator devices:
 
 These are fan devices with controllable speeds, direction, and a built-in light. There are multiple kinds of devices with different speed and light controls.
 
+With `useBrightness`, the light's brightness is shown in HomeKit as 0 to 100%. `minBrightness` and `scaleBrightness` give the range the device itself uses, and default to `1` and `1000`. A light that reports 1 to 100 needs `minBrightness: 1` and `scaleBrightness: 100`.
+
 ```json5
 {
   type: 'FanLight',
