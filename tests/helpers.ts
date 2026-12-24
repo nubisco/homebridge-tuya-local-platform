@@ -34,6 +34,7 @@ export function createMockCharacteristic() {
     CurrentHumidifierDehumidifierState: { DEHUMIDIFYING: 2 },
     TargetHumidifierDehumidifierState: { DEHUMIDIFIER: 2 },
     RotationSpeed: 'rotation-speed',
+    Brightness: 'brightness',
     SwingMode: { UUID: 'swing-uuid' },
     WaterLevel: 'water-level',
   }
