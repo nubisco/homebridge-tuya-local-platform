@@ -1,3 +1,9 @@
+## [2.1.1](https://github.com/nubisco/homebridge-tuya-local-platform/compare/v2.1.0...v2.1.1) (2026-12-24)
+
+### Bug Fixes
+
+- **fanlight:** correct brightness scaling and fan speed conversion ([#57](https://github.com/nubisco/homebridge-tuya-local-platform/issues/57)) ([d7376c3](https://github.com/nubisco/homebridge-tuya-local-platform/commit/d7376c35e02ce2fc76b6617409a6f8899ec12a03))
+
 # [2.1.0](https://github.com/nubisco/homebridge-tuya-local-platform/compare/v2.0.5...v2.1.0) (2026-11-12)
 
 ### Features
