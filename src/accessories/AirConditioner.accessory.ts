@@ -60,7 +60,7 @@ class AirConditionerAccessory extends BaseAccessory {
           : 100
       this._rotationSteps = [0]
       this._rotationStops = { 0: 0 }
-      for (let i = 0; i++ < 100; ) {
+      for (let i = 0; i++ < 100;) {
         const _rotationStep = Math.floor((fanSpeedSteps * (i - 1)) / 100) + 1
         this._rotationSteps.push(_rotationStep)
         this._rotationStops[_rotationStep] = i
