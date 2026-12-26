@@ -435,12 +435,19 @@ Normally blinds don't report their position. This plugin attempts to time the mo
   /* How many seconds does it take to fully open from a fully closed state */
   timeToOpen: 45,
 
-  /* How many seconds it spends tightening the blinds while closing */
+  /* How many seconds it spends tightening the blinds while closing
+     (must be less than timeToOpen) */
   timeToTighten: 0,
 
   /* If the app reports open when the blinds are closed,
      and reports closed when they are open */
   flipState: true,
+
+  /* If the device reports "stop" a few seconds after every command
+     while the motor is still running, ignore those reports and rely on
+     timeToOpen instead. A stop pressed on the device itself is then
+     not detected. */
+  ignoreStopWhileMoving: true,
 }
 ```
 

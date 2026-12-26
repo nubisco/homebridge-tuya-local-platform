@@ -27,6 +27,7 @@ class SimpleBlindsAccessory extends BaseAccessory {
   assumedState!: string
   changeTime!: number | false
   targetPosition!: number | false
+  ignoreStopWhileMoving!: boolean
   changeTimeout?: ReturnType<typeof setTimeout>
 
   constructor(...props: any[]) {
@@ -88,8 +89,16 @@ class SimpleBlindsAccessory extends BaseAccessory {
       this.cmdClose = _cmdOpen
     }
 
+    this.ignoreStopWhileMoving = !!this.device.context.ignoreStopWhileMoving
+
     this.duration = parseInt(this.device.context.timeToOpen) || 45
-    const endingDuration = parseInt(this.device.context.timeToTighten) || 0
+    let endingDuration = parseInt(this.device.context.timeToTighten) || 0
+    if (endingDuration >= this.duration) {
+      this.log.warn(
+        `${this.device.context.name}: timeToTighten (${endingDuration}s) must be less than timeToOpen (${this.duration}s); ignoring it`,
+      )
+      endingDuration = 0
+    }
     this.minPosition = endingDuration
       ? Math.round((endingDuration * -100) / (this.duration - endingDuration))
       : BLINDS_CLOSED
@@ -126,7 +135,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               this.targetPosition = false
 
               const durationToOpen = Math.abs(this.assumedPosition - BLINDS_OPEN) * this.duration * 10
-              this.changeTime = Date.now() - durationToOpen
+              // Back-date the start by the distance already travelled, as setTargetPosition() does
+              this.changeTime = Date.now() - Math.abs(this.assumedPosition - this.minPosition) * this.duration * 10
 
               this.log.debug('[TuyaAccessory] Blinds will be marked open in ' + durationToOpen + 'ms')
 
@@ -150,7 +160,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               this.targetPosition = false
 
               const durationToClose = Math.abs(this.assumedPosition - BLINDS_CLOSED) * this.duration * 10
-              this.changeTime = Date.now() - durationToClose
+              // Back-date the start by the distance already travelled, as setTargetPosition() does
+              this.changeTime = Date.now() - Math.abs(this.assumedPosition - BLINDS_OPEN) * this.duration * 10
 
               this.log.debug('[TuyaAccessory] Blinds will be marked closed in ' + durationToClose + 'ms')
 
@@ -167,6 +178,13 @@ class SimpleBlindsAccessory extends BaseAccessory {
             break
 
           case this.cmdStop: {
+            if (this.ignoreStopWhileMoving && this.assumedState !== BLINDS_STOPPED) {
+              // Some devices report "stop" a few seconds after every command while the motor
+              // is still running; the movement timers end the move instead.
+              this.log.debug('[TuyaAccessory] Blinds ignoring reported stop while moving')
+              break
+            }
+
             if (this.changeTimeout) clearTimeout(this.changeTimeout)
 
             this.log.debug(
@@ -186,7 +204,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               }
             }
 
-            const adjustedPosition = Math.max(0, Math.round(this.assumedPosition))
+            this.assumedPosition = Math.min(BLINDS_OPEN, Math.max(this.minPosition, this.assumedPosition))
+            const adjustedPosition = Math.min(BLINDS_OPEN, Math.max(BLINDS_CLOSED, Math.round(this.assumedPosition)))
             characteristicCurrentPosition.updateValue(adjustedPosition)
             characteristicTargetPosition.updateValue(adjustedPosition)
             characteristicPositionState.updateValue(Characteristic.PositionState.STOPPED)
@@ -293,9 +312,23 @@ class SimpleBlindsAccessory extends BaseAccessory {
       )
       this.changeTimeout = setTimeout(() => {
         this.log.debug('[TuyaAccessory] Blinds asked to stop')
-        this.setState(this.dpAction, this.cmdStop)
+        this._markStopped(numValue)
+        // Not setState(): it skips values equal to the cached state, and a device that already
+        // reported "stop" while still moving would never receive the command.
+        if (this.device.connected) this.device.update({ [this.dpAction]: this.cmdStop })
       }, duration)
     }
+  }
+
+  _markStopped(position: number): void {
+    const { Service, Characteristic } = this.hap
+    const service = this.accessory.getService(Service.WindowCovering)
+    this.assumedPosition = position
+    this.assumedState = BLINDS_STOPPED
+    this.changeTime = this.targetPosition = false
+    service.getCharacteristic(Characteristic.CurrentPosition).updateValue(position)
+    service.getCharacteristic(Characteristic.TargetPosition).updateValue(position)
+    service.getCharacteristic(Characteristic.PositionState).updateValue(Characteristic.PositionState.STOPPED)
   }
 
   getPositionState(callback: HomebridgeCallback): void {
