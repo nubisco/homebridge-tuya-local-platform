@@ -89,7 +89,13 @@ class SimpleBlindsAccessory extends BaseAccessory {
     }
 
     this.duration = parseInt(this.device.context.timeToOpen) || 45
-    const endingDuration = parseInt(this.device.context.timeToTighten) || 0
+    let endingDuration = parseInt(this.device.context.timeToTighten) || 0
+    if (endingDuration >= this.duration) {
+      this.log.warn(
+        `${this.device.context.name}: timeToTighten (${endingDuration}s) must be less than timeToOpen (${this.duration}s); ignoring it`,
+      )
+      endingDuration = 0
+    }
     this.minPosition = endingDuration
       ? Math.round((endingDuration * -100) / (this.duration - endingDuration))
       : BLINDS_CLOSED
@@ -126,7 +132,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               this.targetPosition = false
 
               const durationToOpen = Math.abs(this.assumedPosition - BLINDS_OPEN) * this.duration * 10
-              this.changeTime = Date.now() - durationToOpen
+              // Back-date the start by the distance already travelled, as setTargetPosition() does
+              this.changeTime = Date.now() - Math.abs(this.assumedPosition - this.minPosition) * this.duration * 10
 
               this.log.debug('[TuyaAccessory] Blinds will be marked open in ' + durationToOpen + 'ms')
 
@@ -150,7 +157,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               this.targetPosition = false
 
               const durationToClose = Math.abs(this.assumedPosition - BLINDS_CLOSED) * this.duration * 10
-              this.changeTime = Date.now() - durationToClose
+              // Back-date the start by the distance already travelled, as setTargetPosition() does
+              this.changeTime = Date.now() - Math.abs(this.assumedPosition - BLINDS_OPEN) * this.duration * 10
 
               this.log.debug('[TuyaAccessory] Blinds will be marked closed in ' + durationToClose + 'ms')
 
@@ -186,7 +194,8 @@ class SimpleBlindsAccessory extends BaseAccessory {
               }
             }
 
-            const adjustedPosition = Math.max(0, Math.round(this.assumedPosition))
+            this.assumedPosition = Math.min(BLINDS_OPEN, Math.max(this.minPosition, this.assumedPosition))
+            const adjustedPosition = Math.min(BLINDS_OPEN, Math.max(BLINDS_CLOSED, Math.round(this.assumedPosition)))
             characteristicCurrentPosition.updateValue(adjustedPosition)
             characteristicTargetPosition.updateValue(adjustedPosition)
             characteristicPositionState.updateValue(Characteristic.PositionState.STOPPED)
